@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Premier plan de l'icone adaptative : montagne + bandes, reduit dans la zone sure. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+        <path
+            android:fillColor="#FF8A1F"
+            android:pathData="M110,290 L190,150 L256,240 L320,120 L402,290 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M60,330 L190,330 L190,352 L60,352 Z" />
+        <path
+            android:fillColor="#FC3D32"
+            android:pathData="M190,330 L320,330 L320,352 L190,352 Z" />
+        <path
+            android:fillColor="#00A24A"
+            android:pathData="M320,330 L452,330 L452,352 L320,352 Z" />
+    </group>
+</vector>
