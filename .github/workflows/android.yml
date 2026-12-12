@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths:
+      - 'madagascar-3d-battle-royale.zip'
 permissions:
   contents: read
 jobs:
@@ -10,6 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Extract uploaded game source
+        run: |
+          test -f madagascar-3d-battle-royale.zip
+          unzip -o madagascar-3d-battle-royale.zip -d .
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -17,8 +23,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install dependencies
-        run: npm install
+      - name: Install project and Android dependencies
+        run: |
+          npm install
+          npm install @capacitor/core@^7 @capacitor/android@^7 @capacitor/cli@^7
       - name: Build web app
         run: npm run build
       - name: Add Android platform
