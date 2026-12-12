@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'madagascar-3d-battle-royale.zip'
+      - '.github/workflows/android.yml'
 permissions:
   contents: read
 jobs:
@@ -33,12 +34,31 @@ jobs:
         run: npx cap add android
       - name: Sync Android project
         run: npx cap sync android
+      - name: Force landscape orientation
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          path = "android/app/src/main/AndroidManifest.xml"
+          tree = ET.parse(path)
+          root = tree.getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          for activity in root.findall(".//activity"):
+              filters = activity.findall("intent-filter")
+              if any(
+                  any(x.get(ns + "name") == "android.intent.action.MAIN" for x in f.findall("action"))
+                  and any(x.get(ns + "name") == "android.intent.category.LAUNCHER" for x in f.findall("category"))
+                  for f in filters
+              ):
+                  activity.set(ns + "screenOrientation", "landscape")
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+          PY
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Madagascar-Battle-Royale-debug
+          name: Madagascar-Battle-Royale-landscape-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
