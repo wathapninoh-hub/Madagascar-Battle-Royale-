@@ -1,0 +1,7 @@
+{
+  "appId": "mg.battleroyale.game",
+  "appName": "Madagascar Battle Royale 3D",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}
