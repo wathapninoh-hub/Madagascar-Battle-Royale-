@@ -6,6 +6,7 @@ export interface Settings {
   quality: Quality;
   fps: number; // 0 = unlimited
   adaptive: boolean;
+  autoQuality: boolean;
   sens: number;
   fov: number;
   music: number;
@@ -30,6 +31,7 @@ export const defaultSettings = (): Settings => ({
   quality: 'ultra',
   fps: 60,
   adaptive: true,
+  autoQuality: true,
   sens: 1,
   fov: 75,
   music: 0.6,
@@ -58,7 +60,7 @@ const en: Dict = {
   survival: 'SURVIVAL', survivalD: 'Hold out against endless waves of AI soldiers.',
   target: 'TARGET PRACTICE', targetD: '60 seconds. Hit as many targets as you can.',
   settings: 'SETTINGS', language: 'Language', graphics: 'Graphics', fpsLimit: 'FPS limit', unlimited: 'Unlimited',
-  adaptive: 'Adaptive resolution', sens: 'Look sensitivity', fov: 'Field of view', music: 'Music', sfx: 'Effects',
+  adaptive: 'Adaptive resolution', autoQuality: 'Auto quality (smooth)', sens: 'Look sensitivity', fov: 'Field of view', music: 'Music', sfx: 'Effects',
   dayCycle: 'Day / night cycle', back: 'BACK', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra',
   howto: 'HOW TO PLAY', resume: 'RESUME', quit: 'QUIT TO MENU', paused: 'PAUSED',
   alive: 'ALIVE', kills: 'KILLS', health: 'HEALTH', armor: 'ARMOR', inventory: 'INVENTORY', map: 'MAP', close: 'CLOSE',
@@ -83,7 +85,7 @@ const fr: Dict = {
   survival: 'SURVIE', survivalD: "Résiste à des vagues infinies de soldats IA.",
   target: 'TIR SUR CIBLES', targetD: '60 secondes. Touche un maximum de cibles.',
   settings: 'PARAMÈTRES', language: 'Langue', graphics: 'Graphismes', fpsLimit: 'Limite FPS', unlimited: 'Illimité',
-  adaptive: 'Résolution adaptative', sens: 'Sensibilité', fov: 'Champ de vision', music: 'Musique', sfx: 'Effets',
+  adaptive: 'Résolution adaptative', autoQuality: 'Qualité automatique (fluide)', sens: 'Sensibilité', fov: 'Champ de vision', music: 'Musique', sfx: 'Effets',
   dayCycle: 'Cycle jour / nuit', back: 'RETOUR', low: 'Bas', medium: 'Moyen', high: 'Élevé', ultra: 'Ultra',
   howto: 'COMMENT JOUER', resume: 'REPRENDRE', quit: 'QUITTER AU MENU', paused: 'PAUSE',
   alive: 'EN VIE', kills: 'ÉLIMS', health: 'VIE', armor: 'ARMURE', inventory: 'INVENTAIRE', map: 'CARTE', close: 'FERMER',
@@ -107,7 +109,7 @@ const mg: Dict = {
   survival: 'FIVELOMANA', survivalD: 'Mahandro amin’ny hamaivanan’ny miaramila AI tsy misy farany.',
   target: 'FITIFIRANA SIBY', targetD: '60 segondra. Kapoka siby betsaka araka izay azo.',
   settings: 'FANDRESENA', language: 'Fiteny', graphics: 'Sary', fpsLimit: 'Fetran’ny FPS', unlimited: 'Tsy voafetra',
-  adaptive: 'Famintinana mifanaraka', sens: 'Fahatsapana', fov: 'Sehatra fahitana', music: 'Mozika', sfx: 'Feo',
+  adaptive: 'Famintinana mifanaraka', autoQuality: 'Kalitao mandeha ho azy (tsy mram)', sens: 'Fahatsapana', fov: 'Sehatra fahitana', music: 'Mozika', sfx: 'Feo',
   dayCycle: 'Tsingerin’andro / alina', back: 'HIVERINA', low: 'Ambany', medium: 'Antonony', high: 'Avo', ultra: 'Ultra',
   howto: 'FOMBA FILALAOANA', resume: 'TOHIZINA', quit: 'MIFIDY MENU', paused: 'NAMPIHATSIKA',
   alive: 'VELONA', kills: 'NAFAKA', health: 'ZON’ANDRO', armor: 'ARMURA', inventory: 'FITENENANA', map: 'LAHATSARY', close: 'HAKATONA',
