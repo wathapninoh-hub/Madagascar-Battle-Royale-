@@ -1,0 +1,12 @@
+{
+  "name": "Madagascar Battle Royale 3D",
+  "short_name": "MG Battle Royale",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#07090b",
+  "theme_color": "#07090b",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

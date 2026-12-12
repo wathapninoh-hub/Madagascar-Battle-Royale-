@@ -1,7 +1,7 @@
 {
-  "name": "madagascar-battle-royale",
+  "name": "react-vite-tailwind",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@capacitor/core": "^7.4.3",
     "@types/three": "^0.187.0",
     "clsx": "2.1.1",
     "react": "19.2.6",
@@ -18,8 +17,6 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@capacitor/android": "^7.4.3",
-    "@capacitor/cli": "^7.4.3",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.17",
     "@types/react": "19.2.7",
