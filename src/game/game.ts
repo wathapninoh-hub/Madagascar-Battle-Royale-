@@ -52,6 +52,24 @@ class Target {
   }
 }
 
+// --- Perf adaptative (v1.0.1) : « tsara graphique, tsy mram » -------------
+// Le tier choisi reste le plafond visuel. En dessous, on descend par crans
+// (notches) seulement si la resolution dynamique ne suffit plus a tenir
+// 30 FPS : ombre 4096->2048->1024->off, herbe, vue, nuages, LOD.
+export interface EffQ {
+  shadowSize: number; shadowOn: boolean; shadowEvery: number;
+  view: number; lod: number; grass: number; grassR: number; clouds: number;
+}
+const NOTCHES = [
+  // Cran 0 : ombre pleine resolution, re-rendue 1 frame sur 2 si le soleil
+  // et le centre n'ont pas bouge (les ombres des bots restent fluides).
+  { shadow: 1, shadowEvery: 2, grass: 1, grassR: 1, view: 1, clouds: 1, lod: 1 },
+  { shadow: 0.5, shadowEvery: 2, grass: 1, grassR: 1, view: 1, clouds: 1, lod: 1 },
+  { shadow: 0.25, shadowEvery: 3, grass: 0.65, grassR: 0.85, view: 1, clouds: 0.8, lod: 0.85 },
+  { shadow: 0.25, shadowEvery: 3, grass: 0.4, grassR: 0.7, view: 0.78, clouds: 0.55, lod: 0.7 },
+  { shadow: 0, shadowEvery: 99, grass: 0.25, grassR: 0.55, view: 0.62, clouds: 0.35, lod: 0.55 },
+];
+
 export class Game implements GameAPI {
   canvas: HTMLCanvasElement;
   renderer!: THREE.WebGLRenderer;
@@ -87,9 +105,15 @@ export class Game implements GameAPI {
   freeze = 0;
   lastFrame = 0;
   accFrame = 0;
-  avgDt = 1 / 60;
+  emaDt = 1 / 60;
   adaptT = 0;
-  resScale = 1;
+  pr = 0; // pixelRatio courant (0 = pas encore initialise)
+  notch = 0;
+  notchCd = 0;
+  upStreak = 0;
+  shadowEvery = 1;
+  shadowFrame = 0;
+  eff: EffQ = { shadowSize: 4096, shadowOn: true, shadowEvery: 1, view: 950, lod: 280, grass: 1, grassR: 115, clouds: 46 };
   introT = 0;
   path!: THREE.CatmullRomCurve3;
   showcase!: THREE.Group;
@@ -118,6 +142,7 @@ export class Game implements GameAPI {
   private tmpV = new THREE.Vector3();
   private fwd = new THREE.Vector3();
   private right = new THREE.Vector3();
+  private tmpStart = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, settings: Settings) {
     this.canvas = canvas;
@@ -137,6 +162,10 @@ export class Game implements GameAPI {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: Q.aa, powerPreference: 'high-performance', alpha: false });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Ombre en cache : re-rendue seulement si le soleil/centre bouge ou
+    // toutes les N frames (cadence selon le notch d'auto-qualite).
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.55;
     this.renderer.autoClear = false;
@@ -148,6 +177,7 @@ export class Game implements GameAPI {
     this.applyRes();
     this.world = await World.create(this.scene, this.settings.quality, (p) => onProgress(p * 0.9));
     this.env = this.world.env;
+    this.applyNotch();
     // environment map for PBR reflections
     const pm = new THREE.PMREMGenerator(this.renderer);
     const es = new THREE.Scene();
@@ -288,23 +318,84 @@ export class Game implements GameAPI {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pause(); });
   }
 
+  prMax() { return Math.min(window.devicePixelRatio || 1, this.Q.pr); }
+
   applyRes() {
-    const Q = this.Q;
-    const dpr = window.devicePixelRatio || 1;
-    this.renderer.setPixelRatio(Math.max(0.4, Math.min(dpr, Q.pr) * this.resScale));
+    const max = this.prMax();
+    if (!this.pr) this.pr = max;
+    this.pr = clamp(this.pr, Math.min(1, max), max);
+    this.renderer.setPixelRatio(this.pr);
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.vmCam.aspect = w / h; this.vmCam.updateProjectionMatrix();
   }
 
+  computeEff(): EffQ {
+    const Q = this.Q;
+    const n = NOTCHES[this.notch];
+    const shadowOn = Q.shadow > 0 && n.shadow > 0;
+    const shadowSize = shadowOn ? Math.max(1024, Math.round(Q.shadowSize * n.shadow / 512) * 512) : 0;
+    return {
+      shadowSize, shadowOn, shadowEvery: n.shadowEvery,
+      view: Math.max(200, Q.view * n.view),
+      lod: Q.lod * n.lod,
+      grass: Q.grass * n.grass,
+      grassR: Q.grassR * n.grassR,
+      clouds: Math.round(Q.clouds * n.clouds),
+    };
+  }
+
+  applyNotch() {
+    this.eff = this.computeEff();
+    this.shadowEvery = this.eff.shadowEvery;
+    if (this.env) this.env.applyAuto(this.eff);
+    if (this.world) this.world.veg.grass.lastKey = '';
+    if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  // Evalue 1x/seconde : resolution d'abord (changement le moins visible),
+  // puis crans d'auto-qualite. Plancher 30 FPS, hysteresis sur la remontee.
+  adaptQuality() {
+    const st = this.settings;
+    if (!st.adaptive && !st.autoQuality) return;
+    if (this.state === 'boot') return;
+    const target = st.fps > 0 ? st.fps : 60;
+    const floor = Math.min(30, target);
+    const upThresh = Math.min(50, target * 0.92);
+    const fps = 1 / Math.max(this.emaDt, 1e-4);
+    const max = this.prMax(), fl = Math.min(1, max);
+    if (this.notchCd > 0) this.notchCd--;
+    if (fps < floor) {
+      this.upStreak = 0;
+      if (st.adaptive && this.pr > fl + 0.001) {
+        this.pr = Math.max(fl, this.pr - 0.2);
+        this.applyRes();
+      } else if (st.autoQuality && this.notch < NOTCHES.length - 1 && this.notchCd <= 0) {
+        this.notch++; this.applyNotch(); this.notchCd = 2;
+      }
+    } else if (fps > upThresh) {
+      this.upStreak++;
+      if (this.upStreak >= 2 && this.notchCd <= 0) {
+        if (st.autoQuality && this.notch > 0) { this.notch--; this.applyNotch(); this.notchCd = 2; this.upStreak = 0; }
+        else if (st.adaptive && this.pr < max - 0.001) { this.pr = Math.min(max, this.pr + 0.2); this.applyRes(); this.upStreak = 0; }
+      }
+    } else this.upStreak = 0;
+  }
+
   applySettings(s: Settings) {
     const q = s.quality !== this.settings.quality;
+    const autoOff = this.settings.autoQuality && !s.autoQuality;
+    const adaptOff = this.settings.adaptive && !s.adaptive;
     this.settings = s;
     if (q) {
       this.env.setQuality(s.quality);
-      this.world.veg.grass.lastKey = '';
-      this.resScale = 1;
+      this.notch = 0; this.notchCd = 0; this.upStreak = 0;
+      this.pr = this.prMax();
+      this.applyNotch();
+    } else {
+      if (autoOff && this.notch > 0) { this.notch = 0; this.applyNotch(); }
+      if (adaptOff) this.pr = this.prMax();
     }
     audio.setVolumes(s.music, s.sfx);
     this.applyRes();
@@ -971,7 +1062,7 @@ export class Game implements GameAPI {
     const origin = cam.position;
     const fx = this.fwd.x, fy = this.fwd.y, fz = this.fwd.z;
     const rx = this.right.x, ry = this.right.y, rz = this.right.z, ux = up.x, uy = up.y, uz = up.z;
-    const start = new THREE.Vector3(origin.x + fx * 0.8 + rx * 0.14 * (1 - adsK) - ux * 0.1 * (1 - adsK), origin.y + fy * 0.8 + ry * 0.14 * (1 - adsK) - uy * 0.1 * (1 - adsK), origin.z + fz * 0.8 + rz * 0.14 * (1 - adsK) - uz * 0.1 * (1 - adsK));
+    const start = this.tmpStart.set(origin.x + fx * 0.8 + rx * 0.14 * (1 - adsK) - ux * 0.1 * (1 - adsK), origin.y + fy * 0.8 + ry * 0.14 * (1 - adsK) - uy * 0.1 * (1 - adsK), origin.z + fz * 0.8 + rz * 0.14 * (1 - adsK) - uz * 0.1 * (1 - adsK));
     let anyHit: any = null;
     for (let i = 0; i < w.pellets; i++) {
       const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * sr;
@@ -1020,29 +1111,32 @@ export class Game implements GameAPI {
     const limit = this.settings.fps;
     const since = now - this.lastFrame;
     if (limit > 0 && since < 1000 / limit - 2) return;
-    const dt = Math.min(0.05, since / 1000);
+    const dt = Math.min(0.1, since / 1000);
     this.lastFrame = now;
     this.frameCount++; this.fpsT += since;
     if (this.fpsT > 500) { this.hud.fps = Math.round(this.frameCount * 1000 / this.fpsT); this.frameCount = 0; this.fpsT = 0; }
-    this.avgDt = this.avgDt * 0.95 + (since / 1000) * 0.05;
+    // FPS en moyenne exponentielle (constante de temps ~0,6 s)
+    const s = Math.min(since / 1000, 0.1);
+    this.emaDt += (s - this.emaDt) * Math.min(1, s / 0.6);
     this.adaptT += since;
-    if (this.adaptT > 1500 && this.settings.adaptive && this.state === 'playing') {
-      this.adaptT = 0;
-      const target = limit > 0 ? 1 / limit : 1 / 60;
-      if (this.avgDt > target * 1.35 && this.resScale > 0.55) { this.resScale *= 0.9; this.applyRes(); }
-      else if (this.avgDt < target * 1.1 && this.resScale < 1) { this.resScale = Math.min(1, this.resScale * 1.05); this.applyRes(); }
-    }
+    if (this.adaptT >= 1000) { this.adaptT = 0; this.adaptQuality(); }
     this.time += dt;
     if (this.state === 'intro' || this.state === 'menu' || this.state === 'boot') this.updateCinematic(dt);
     else if (this.state === 'playing') this.updatePlay(dt);
     else if (this.state === 'paused') { this.env.update(0, this.camera, this.camera.position, false); }
     else if (this.state === 'over') this.updateOver(dt);
+    // Ombre en cache : re-rendue si le soleil/centre a bouge ou sur cadence.
+    this.shadowFrame++;
+    if (this.env && this.env.sun.castShadow && (this.env.shadowDirty || this.shadowFrame % this.shadowEvery === 0)) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.env.shadowDirty = false;
+    }
     this.render();
   }
 
   updateCinematic(dt: number) {
     const cam = this.camera;
-    cam.fov = 62; cam.updateProjectionMatrix();
+    if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
     if (this.state === 'intro') {
       this.introT += dt;
       this.hud.introT = this.introT;
@@ -1064,7 +1158,7 @@ export class Game implements GameAPI {
     }
     this.showcaseAnim();
     this.env.update(dt, cam, cam.position, false);
-    this.world.veg.update(dt, cam.position, this.settings.quality);
+    this.world.veg.update(dt, cam.position, this.eff);
     audio.birds(dt);
   }
   orbit(k: number, approach: boolean) {
@@ -1221,7 +1315,7 @@ export class Game implements GameAPI {
     // ---- environment & camera
     const advance = this.settings.dayCycle && (this.mode === 'br' || this.mode === 'survival');
     this.env.update(dt, this.camera, this.player, advance);
-    this.world.veg.update(dt, this.camera.position, this.settings.quality);
+    this.world.veg.update(dt, this.camera.position, this.eff);
     this.slowT -= dt;
     if (this.slowT <= 0) {
       this.slowT = 1;
