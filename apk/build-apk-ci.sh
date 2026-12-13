@@ -46,7 +46,7 @@ fi
   -I "$PLATFORM" \
   --manifest app/src/main/AndroidManifest.xml \
   --min-sdk-version 24 --target-sdk-version 36 \
-  --version-code 2 --version-name 1.0.1 \
+  --version-code 5 --version-name 2.0.1 \
   --java build/gen \
   -R build/res.zip
 

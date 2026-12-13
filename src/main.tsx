@@ -8,6 +8,3 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>
 );
-
-/* Service worker registration removed for the offline APK build:
-   the game is served from the app's own assets, so no SW is needed. */
